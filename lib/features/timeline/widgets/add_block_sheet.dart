@@ -1,14 +1,17 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:timeboxing/services/calendar_service.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../services/calendar_service.dart';
 import '../../../services/notification_service.dart';
 import '../../settings/providers/settings_provider.dart';
 import '../models/time_block.dart';
 import '../providers/timeline_provider.dart';
+import '../services/block_scheduler.dart';
 
 const _uuid = Uuid();
 
@@ -54,8 +57,14 @@ class _AddBlockSheetState extends ConsumerState<AddBlockSheet> {
     super.initState();
     final base = widget.initialDate ?? DateTime.now();
     _date = DateTime(base.year, base.month, base.day);
-    _start = TimeOfDay(hour: base.hour, minute: 0);
-    _end = TimeOfDay(hour: (base.hour + 1).clamp(0, 23), minute: 0);
+    final settings = ref.read(appSettingsProvider);
+    final now = DateTime.now();
+    final startHour = base.year == now.year && base.month == now.month && base.day == now.day
+    ? (now.hour + 1).clamp(settings.dayStartHour, 23) : settings.dayStartHour.clamp(0, 23);
+
+    _start = TimeOfDay(hour: startHour, minute: 0);
+    _end = startHour >= 23 ? const TimeOfDay(hour: 23, minute: 59) : TimeOfDay(hour: startHour + 1, minute: 0);
+
   }
 
   @override
@@ -90,10 +99,7 @@ class _AddBlockSheetState extends ConsumerState<AddBlockSheet> {
           final startDt = _combine(_date, _start);
           final endDt = _combine(_date, _end);
           if (!endDt.isAfter(startDt)) {
-            _end = TimeOfDay(
-              hour: (picked.hour + 1).clamp(0, 23),
-              minute: picked.minute,
-            );
+            _end = picked.hour >= 23 ? const TimeOfDay(hour: 23, minute: 59) : TimeOfDay(hour: picked.hour + 1, minute: picked.minute)
           }
         } else {
           _end = picked;
@@ -138,33 +144,16 @@ class _AddBlockSheetState extends ConsumerState<AddBlockSheet> {
     setState(() => _saving = true);
     try {
       final notes = _notesCtrl.text.trim();
-      final block = TimeBlock(
-        id: _uuid.v4(),
-        title: title,
-        startTime: startDt,
-        endTime: endDt,
-        type: _type,
-        color: _color,
-        notes: notes.isEmpty ? null : notes,
+      final error = await ref.read(blockSchedulerProvider).create(
+        TimeBlock(id: _uuid.v4(), title: title, startTime: startDt, endTime: endDt, type: _type, color: _color, notes: notes.isEmpty ? null : notes,),
       );
-      final repo = ref.read(timeBlocksRepoProvider);
-      await repo?.add(block);
-      final appSettings = ref.read(appSettingsProvider);
-      if (appSettings.notificationsEnabled) {
-        await NotificationService.scheduleBlockReminder(
-          blockId: block.id,
-          title: block.title,
-          startTime: block.startTime,
-          minutesBefore: 5,
-        );
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context,).showSnackBar(SnackBar(content: Text(error),),);
+        return;
       }
-      if (appSettings.calendarSyncEnabled) {
-        final calResult = await CalendarService.instance.addBlock(block);
-        if (calResult != null) {
-          await repo?.update(block.copyWith(calendarId: calResult.calendarId, calendarEventId: calResult.eventId));
-        }
-      }
-      if (mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
