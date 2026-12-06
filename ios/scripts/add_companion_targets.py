@@ -60,11 +60,11 @@ def add_to_list(text: str, obj_id: str, key: str, entry: str, before: str | None
              return text[:line_start] + f"\t\t\t\t{entry},\n" + text[line_start:]
 
 
-         # name -> (path inside ios/, file type)
-         FILES = {
-             "shared": ("TimeBoxShared.swift", "sourcecode.swift"),
-             "w_widget": ("TimeBoxWidget.swift", "sourcecode.swift"),
-             "w_bundle": ("TimeBoxWidgetBundle.swift", "sourcecode.swift"),
+# name -> (path inside ios/, file type)
+FILES = {
+    "shared": ("TimeBoxShared.swift", "sourcecode.swift"),
+    "w_widget": ("TimeBoxWidget.swift", "sourcecode.swift"),
+    "w_bundle": ("TimeBoxWidgetBundle.swift", "sourcecode.swift"),
              "w_plist": ("Info.plist", "text.plist.xml"),
              "w_ent": ("TimeBoxWidget.entitlements", "text.plist.entitlements"),
              "a_app": ("TimeBoxWatchApp.swift", "sourcecode.swift"),
